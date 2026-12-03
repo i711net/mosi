@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>电键 · 加密摩斯通讯</title>
 <style>
@@ -75,7 +76,7 @@ details summary{cursor:pointer;color:var(--mute)}
 </head>
 <body>
 <header>
-  <h1>📡 电键 <small>加密摩斯通讯台</small></h1>
+  <h1>📡 电键 <small>加密摩斯通讯台 · v3</small></h1>
   <div class="pills"><span id="netStatus" class="pill">未连接</span><span id="secStatus" class="pill">未加密</span></div>
 </header>
 
@@ -102,8 +103,9 @@ details summary{cursor:pointer;color:var(--mute)}
   <section class="card">
     <h2>② 加密确认</h2>
     <label>共同密码（事先私下约定，绝不在网上传输）</label>
-    <div class="row"><input id="pw" type="password" autocomplete="off" placeholder="至少 4 位"><button id="pwEye">👁</button></div>
+    <div class="row"><input id="pw" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="至少 4 位，双方一样"><button id="pwEye">👁</button></div>
     <div class="row" style="margin-top:10px"><button class="pri" id="btnHS">发起加密确认</button></div>
+    <p class="hint" id="hsHint">一方点「发起加密确认」；另一方若已填好同样的密码，会自动回应，双方核对通过后自动解锁对话框。</p><div></div>
     <div id="incoming" class="incoming" hidden>
       <div>📨 对方请求加密确认，挑战码：</div>
       <div class="code mono" id="inCode"></div>
@@ -268,7 +270,8 @@ const sys = (t,m='') => addMsg('sys',m,t);
 function setNet(t,ok){ const p=$('#netStatus'); p.textContent=t; p.className='pill'+(ok?' ok':''); }
 function step(i,s){ $('#st'+i).className=s||''; }
 function updateLock(){
-  $('#lock').hidden=S.secure;
+  const lk=$('#lock'); lk.hidden=S.secure; lk.style.display=S.secure?'none':'grid';
+  $('#btnHS').textContent = (S.role==='B'&&!S.secure&&!$('#incoming').hidden) ? '用密码回应' : '发起加密确认';
   const p=$('#secStatus'); p.textContent=S.secure?'🔒 已加密':(S.role?'确认中…':'未加密'); p.className='pill'+(S.secure?' ok':(S.role?' warn':''));
 }
 
@@ -309,12 +312,17 @@ async function startHS(){
   step(1,'done'); step(2,'active');
 }
 function onHs1(o){
+  // 双方同时发起：号码小的一方保留发起者身份，另一方转为回应者
+  if(S.role==='A'&&!S.secure&&String(selfId())<String(peerId)) return;
   resetSec(); S.role='B'; S.salt=o.salt; S.n1=o.n1; updateLock();
   $('#inCode').textContent=o.n1; $('#inMorse').textContent=textToMorse(o.n1); $('#incoming').hidden=false;
   sys('收到对方的加密确认请求，挑战码 '+o.n1, textToMorse(o.n1));
   playMorse(textToMorse(o.n1),'peer');
-  step(1,'done'); step(2,'active');
+  step(1,'done'); step(2,'active'); updateLock();
+  if($('#pw').value.length>=4){ sys('已自动用本机填写的密码回应'); respond(); }
+  else { toast('请输入共同密码后点「用密码回应」'); $('#pw').focus(); }
 }
+const selfId=()=>mode==='p2p'?myId:lid;
 async function respond(){
   const pw=$('#pw').value; if(pw.length<4) return toast('请先输入共同密码');
   if(S.role!=='B') return;
@@ -334,15 +342,15 @@ async function onHs2(o){
   step(2,'done'); step(3,'done');
   S.n2=o.n2; const r2=await hm8(S.master,'C|'+S.n2);
   Net.send({t:'hs3',r2});
-  sys('✓ 回应校验通过，已向对方发送确认码 '+r2, textToMorse(r2));
-  await finishHS();
+  sys('✓ 回应校验通过，已向对方发送确认码 '+r2+'，等待对方核对', textToMorse(r2));
+  step(4,'active');
 }
 async function onHs3(o){
   if(S.role!=='B'||!S.master) return;
   const exp=await hm8(S.master,'C|'+S.n2);
   if(o.r2!==exp){ step(3,'fail'); Net.send({t:'hsfail',why:'对方确认码错误，可能是冒充者'}); sys('❌ 对方的确认码不正确，可能是冒充者，已拒绝'); S.role=null; updateLock(); return; }
   sys('✓ 对方已确认（确认码 '+o.r2+' 校验通过）', textToMorse(o.r2));
-  step(3,'done'); await finishHS();
+  step(3,'done'); await finishHS(); Net.send({t:'hsdone'});
 }
 async function seal(obj){
   const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -430,7 +438,8 @@ async function handle(o){
     case 'hs1': return onHs1(o);
     case 'hs2': return onHs2(o);
     case 'hs3': return onHs3(o);
-    case 'hsfail': [2,3].forEach(i=>{ if($('#st'+i).className!=='done') step(i,'fail'); }); sys('❌ 对方拒绝：'+(o.why||'加密确认失败')); S.role=null; updateLock(); return;
+    case 'hsdone': if(S.role==='A'&&!S.secure&&S.n2){ sys('✓ 对方核对通过'); await finishHS(); } return;
+    case 'hsfail': S.secure=false; S.key=null; [2,3].forEach(i=>{ if($('#st'+i).className!=='done') step(i,'fail'); }); sys('❌ 对方拒绝：'+(o.why||'加密确认失败')); S.role=null; updateLock(); return;
     case 'enc': {
       if(!S.key) return;
       let inner; try{ inner=JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(o.iv)},S.key,unhex(o.ct)))); }
@@ -498,7 +507,7 @@ $('#btnMic').onclick=toggleMic;
 /* ---------- 其他绑定 ---------- */
 $('#wpm').oninput=e=>{ $('#wpmV').textContent=e.target.value; [decMe,decPeer,decMic].forEach(d=>d.dot=unitMs()); };
 $('#freq').oninput=e=>{ $('#freqV').textContent=e.target.value; };
-$('#btnHS').onclick=startHS; $('#btnRespond').onclick=respond;
+$('#btnHS').onclick=()=>{ if(S.role==='B'&&!S.secure&&!$('#incoming').hidden) respond(); else startHS(); }; $('#btnRespond').onclick=respond;
 $('#btnReplay').onclick=()=>playMorse($('#inMorse').textContent,'peer');
 $('#pwEye').onclick=()=>{ const i=$('#pw'); i.type=i.type==='password'?'text':'password'; };
 $('#copyId').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#myid').textContent); toast('已复制号码'); }catch(e){ toast('复制失败，请手动记下'); } };
