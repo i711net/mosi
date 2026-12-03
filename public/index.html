@@ -9,6 +9,7 @@
 :root{--bg:#0e1311;--card:#161e1a;--line:#26332c;--ink:#e6eee8;--mute:#8aa094;--amber:#ffb347;--green:#4ade80;--red:#f87171;--peer:#7dd3fc}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+body.keying{-webkit-user-select:none;user-select:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 .mono{font-family:Consolas,"JetBrains Mono",monospace}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px max(3vw,14px);border-bottom:1px solid var(--line)}
@@ -54,7 +55,7 @@ button.pri:hover{filter:brightness(1.08)}button:disabled{opacity:.45;cursor:not-
 .preview{font-size:13px;color:var(--mute);min-height:20px;word-break:break-all;margin-top:6px}
 .keyarea{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
 @media(max-width:520px){.keyarea{grid-template-columns:minmax(0,1fr)}}
-.key{width:130px;height:130px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3c4a43,#1a221e 70%);border:3px solid #3a4a41;color:var(--mute);font-size:18px;user-select:none;touch-action:none;justify-self:center}
+.key{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3c4a43,#1a221e 70%);border:3px solid #3a4a41;color:var(--mute);font-size:18px;user-select:none;touch-action:none;justify-self:center}
 .key.down{background:radial-gradient(circle at 35% 30%,#ffd18a,#c27a12 70%);color:#201400;border-color:var(--amber)}
 .lamps{display:grid;gap:10px}
 .lampline{display:flex;gap:10px;align-items:center}
@@ -76,7 +77,7 @@ details summary{cursor:pointer;color:var(--mute)}
 </head>
 <body>
 <header>
-  <h1>📡 电键 <small>加密摩斯通讯台 · v3</small></h1>
+  <h1>📡 电键 <small>加密摩斯通讯台 · v4</small></h1>
   <div class="pills"><span id="netStatus" class="pill">未连接</span><span id="secStatus" class="pill">未加密</span></div>
 </header>
 
@@ -149,7 +150,7 @@ details summary{cursor:pointer;color:var(--mute)}
   <section class="card">
     <h2>电键（实时同步发报）</h2>
     <div class="keyarea">
-      <button class="key" id="key">按住<br>发报</button>
+      <button class="key" id="key" aria-label="按住发报"><span style="pointer-events:none">按住<br>发报</span></button>
       <div class="lamps">
         <div class="lampline"><span class="lamp" id="lamp-me"></span><span class="hint" style="width:44px;margin:0">我方</span><div class="live mono" id="liveMe"></div></div>
         <div class="lampline"><span class="lamp" id="lamp-peer"></span><span class="hint" style="width:44px;margin:0">对方</span><div class="live mono" id="livePeer"></div></div>
@@ -468,12 +469,17 @@ $('#btnSend').onclick=sendText;
 
 /* ---------- 电键 ---------- */
 let downAt=0, isDown=false;
-function keyDown(){ if(isDown) return; isDown=true; downAt=performance.now(); $('#key').classList.add('down'); tone('me',true); decMe.press(); sendSecure({t:'kd'}); }
-function keyUp(){ if(!isDown) return; isDown=false; const dur=performance.now()-downAt; $('#key').classList.remove('down'); tone('me',false); decMe.mark(dur); sendSecure({t:'ku',dur:Math.round(dur)}); }
+function keyDown(){ if(isDown) return; isDown=true; downAt=performance.now(); $('#key').classList.add('down'); document.body.classList.add('keying'); tone('me',true); decMe.press(); sendSecure({t:'kd'}); }
+function keyUp(){ if(!isDown) return; isDown=false; const dur=performance.now()-downAt; $('#key').classList.remove('down'); document.body.classList.remove('keying'); tone('me',false); decMe.mark(dur); sendSecure({t:'ku',dur:Math.round(dur)}); }
 const K=$('#key');
-K.addEventListener('pointerdown',e=>{ e.preventDefault(); K.setPointerCapture(e.pointerId); keyDown(); });
+K.addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') return; e.preventDefault(); K.setPointerCapture(e.pointerId); keyDown(); });
 K.addEventListener('pointerup',keyUp); K.addEventListener('pointercancel',keyUp);
 K.addEventListener('contextmenu',e=>e.preventDefault());
+// 阻止手机长按弹出「复制 / 搜索」菜单和文字选择
+K.addEventListener('touchstart',e=>{ e.preventDefault(); keyDown(); },{passive:false});
+K.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+['touchend','touchcancel'].forEach(ev=>K.addEventListener(ev,e=>{ e.preventDefault(); keyUp(); },{passive:false}));
+K.addEventListener('selectstart',e=>e.preventDefault());
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
 document.addEventListener('keydown',e=>{ if(e.code==='Space'&&!typing()){ e.preventDefault(); if(!e.repeat) keyDown(); } });
 document.addEventListener('keyup',e=>{ if(e.code==='Space'&&!typing()){ e.preventDefault(); keyUp(); } });
