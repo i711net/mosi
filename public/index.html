@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电键 · 加密摩斯通讯</title>
+<style>
+:root{--bg:#0e1311;--card:#161e1a;--line:#26332c;--ink:#e6eee8;--mute:#8aa094;--amber:#ffb347;--green:#4ade80;--red:#f87171;--peer:#7dd3fc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+.mono{font-family:Consolas,"JetBrains Mono",monospace}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px max(3vw,14px);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;letter-spacing:1px}h1 small{color:var(--mute);font-size:13px;font-weight:400;margin-left:8px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{padding:4px 12px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--mute)}
+.pill.ok{color:var(--green);border-color:#2f6b45}.pill.warn{color:var(--amber);border-color:#6b5228}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;padding:16px max(3vw,14px);max-width:1300px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
+.card h2{margin:0 0 12px;font-size:16px;color:var(--amber)}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,textarea,select{width:100%;background:#0b100e;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;font-size:16px}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+input[type=range]{padding:0}
+button{background:#22302a;color:var(--ink);border:1px solid #33463c;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;min-height:40px}
+button:hover{background:#2b3c34}button.pri{background:var(--amber);color:#201400;border-color:var(--amber);font-weight:600}
+button.pri:hover{filter:brightness(1.08)}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>input{flex:1 1 140px}
+.tabs{display:flex;gap:4px;margin-bottom:8px}.tabs button{flex:1}.tabs button.on{background:#33463c;border-color:var(--amber)}
+.bigid{font-size:30px;letter-spacing:4px;color:var(--amber)}
+.steps{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.steps li{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px}
+.steps li i{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-style:normal;font-size:12px}
+.steps li.active{color:var(--amber)}.steps li.active i{border-color:var(--amber);animation:pulse 1s infinite}
+.steps li.done{color:var(--green)}.steps li.done i{border-color:var(--green);background:var(--green);color:#06210f}
+.steps li.fail{color:var(--red)}.steps li.fail i{border-color:var(--red);background:var(--red);color:#2a0606}
+@keyframes pulse{50%{opacity:.35}}
+.incoming{margin-top:12px;padding:12px;border:1px dashed var(--amber);border-radius:10px;background:#211b10}
+.code{color:var(--amber);word-break:break-all}
+.log{height:min(52vh,480px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.msg{max-width:88%;padding:8px 12px;border-radius:12px;background:#1d2823;border:1px solid var(--line)}
+.msg.me{align-self:flex-end;border-color:#6b5228}.msg.peer{align-self:flex-start;border-color:#24526b}
+.msg.mic{align-self:flex-start;border-color:#5b3d75}
+.msg.sys{align-self:center;background:none;border:none;color:var(--mute);font-size:13px;text-align:center;max-width:100%}
+.msg .m{font-size:13px;color:var(--mute);word-break:break-all;letter-spacing:1px}
+.msg .t{font-size:16px;white-space:pre-wrap;word-break:break-word}
+.msg .meta{font-size:12px;color:var(--mute);display:flex;gap:8px;align-items:center;margin-bottom:2px}
+.msg .meta button{min-height:0;padding:0 8px;font-size:12px}
+.lock{position:absolute;inset:0;background:rgba(10,14,12,.82);border-radius:14px;display:grid;place-items:center;text-align:center;color:var(--mute);z-index:2;padding:20px}
+.lock b{display:block;color:var(--amber);font-size:18px;margin-bottom:4px}
+.preview{font-size:13px;color:var(--mute);min-height:20px;word-break:break-all;margin-top:6px}
+.keyarea{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+@media(max-width:520px){.keyarea{grid-template-columns:minmax(0,1fr)}}
+.key{width:130px;height:130px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3c4a43,#1a221e 70%);border:3px solid #3a4a41;color:var(--mute);font-size:18px;user-select:none;touch-action:none;justify-self:center}
+.key.down{background:radial-gradient(circle at 35% 30%,#ffd18a,#c27a12 70%);color:#201400;border-color:var(--amber)}
+.lamps{display:grid;gap:10px}
+.lampline{display:flex;gap:10px;align-items:center}
+.lamp{width:18px;height:18px;border-radius:50%;background:#2a332e;flex:none;transition:background .03s}
+.lamp.on{background:var(--amber);box-shadow:0 0 14px var(--amber)}
+#lamp-peer.on{background:var(--peer);box-shadow:0 0 14px var(--peer)}
+#lamp-mic.on{background:#c084fc;box-shadow:0 0 14px #c084fc}
+.live{flex:1;min-height:28px;padding:4px 8px;border-radius:6px;background:#0b100e;border:1px solid var(--line);word-break:break-all}
+.live .partial{color:var(--amber);margin-left:4px}.ph{color:#4a5a52}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.meter{height:8px;border-radius:4px;background:#0b100e;overflow:hidden;margin-top:6px}.meter div{height:100%;width:0;background:#c084fc}
+.ref{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px;margin-top:8px;font-size:13px}
+.ref span{background:#0b100e;border-radius:6px;padding:3px 6px}.ref b{color:var(--amber);margin-right:6px}
+details summary{cursor:pointer;color:var(--mute)}
+.hint{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b3c34;border:1px solid var(--amber);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>📡 电键 <small>加密摩斯通讯台</small></h1>
+  <div class="pills"><span id="netStatus" class="pill">未连接</span><span id="secStatus" class="pill">未加密</span></div>
+</header>
+
+<main>
+<div class="col">
+  <section class="card">
+    <h2>① 建立连接</h2>
+    <div class="tabs"><button id="tabP2P" class="on">在线点对点</button><button id="tabLocal">本机双窗口测试</button></div>
+    <div id="paneP2P">
+      <label>我的电台号码（发给对方）</label>
+      <div class="row"><span id="myid" class="bigid mono">······</span><button id="copyId">复制</button></div>
+      <label>对方电台号码</label>
+      <div class="row"><input id="peerCode" class="mono" inputmode="numeric" maxlength="6" placeholder="6 位数字"><button class="pri" id="btnConnect">呼叫</button></div>
+      <p class="hint">双方打开同一网址，一方把号码告诉另一方，另一方输入后呼叫即可。</p>
+    </div>
+    <div id="paneLocal" hidden>
+      <label>房间名</label>
+      <div class="row"><input id="room" value="test" ><button class="pri" id="btnJoin">加入</button></div>
+      <p class="hint">在同一浏览器打开两个标签页，加入同一房间，用于自测。</p>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="btnHang">挂断</button></div>
+  </section>
+
+  <section class="card">
+    <h2>② 加密确认</h2>
+    <label>共同密码（事先私下约定，绝不在网上传输）</label>
+    <div class="row"><input id="pw" type="password" autocomplete="off" placeholder="至少 4 位"><button id="pwEye">👁</button></div>
+    <div class="row" style="margin-top:10px"><button class="pri" id="btnHS">发起加密确认</button></div>
+    <div id="incoming" class="incoming" hidden>
+      <div>📨 对方请求加密确认，挑战码：</div>
+      <div class="code mono" id="inCode"></div>
+      <div class="code mono" id="inMorse" style="font-size:13px"></div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="btnRespond">用密码回应</button><button id="btnReplay">▶ 重听</button></div>
+    </div>
+    <ol class="steps">
+      <li id="st1"><i>1</i>发出 / 收到挑战码</li>
+      <li id="st2"><i>2</i>对方用密码回应</li>
+      <li id="st3"><i>3</i>我方确认回应</li>
+      <li id="st4"><i>4</i>加密通道建立（AES-256-GCM）</li>
+    </ol>
+    <p class="hint">会话指纹：<b id="fp" class="mono" style="color:var(--green)">—</b>（双方一致即无人冒充）</p>
+  </section>
+
+  <section class="card">
+    <h2>设置</h2>
+    <div class="grid2">
+      <div><label>速度 <span id="wpmV">18</span> WPM</label><input type="range" id="wpm" min="5" max="40" value="18"></div>
+      <div><label>音调 <span id="freqV">650</span> Hz</label><input type="range" id="freq" min="400" max="1000" step="10" value="650"></div>
+      <div><label>音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.35"></div>
+      <div><label>声音</label><select id="sound"><option value="1">开启</option><option value="0">静音（只闪灯）</option></select></div>
+    </div>
+    <label>麦克风收码（可解码收音机 / 另一台设备发出的摩斯音）</label>
+    <div class="row"><button id="btnMic">🎙 开始收码</button><span class="hint">灵敏度</span><input type="range" id="micsens" min="6" max="40" value="18" style="flex:1"></div>
+    <div class="meter"><div id="micMeter"></div></div>
+  </section>
+</div>
+
+<div class="col">
+  <section class="card">
+    <div class="lock" id="lock"><div><b>🔒 等待加密确认</b>完成左侧第②步后，即可加密收发摩斯码</div></div>
+    <h2>③ 摩斯通讯</h2>
+    <div class="log" id="log"></div>
+    <label>输入文字（自动转为摩斯码，支持中文）· Enter 发送</label>
+    <textarea id="txt" rows="2" placeholder="例如：CQ CQ DE BH1ABC 或 你好"></textarea>
+    <div class="preview mono" id="preview"></div>
+    <div class="row" style="margin-top:8px"><button class="pri" id="btnSend">发送摩斯码</button><span class="hint">对方收到的是摩斯码 + 声音，自动解码显示</span></div>
+  </section>
+
+  <section class="card">
+    <h2>电键（实时同步发报）</h2>
+    <div class="keyarea">
+      <button class="key" id="key">按住<br>发报</button>
+      <div class="lamps">
+        <div class="lampline"><span class="lamp" id="lamp-me"></span><span class="hint" style="width:44px;margin:0">我方</span><div class="live mono" id="liveMe"></div></div>
+        <div class="lampline"><span class="lamp" id="lamp-peer"></span><span class="hint" style="width:44px;margin:0">对方</span><div class="live mono" id="livePeer"></div></div>
+        <div class="lampline"><span class="lamp" id="lamp-mic"></span><span class="hint" style="width:44px;margin:0">麦克风</span><div class="live mono" id="liveMic"></div></div>
+      </div>
+    </div>
+    <p class="hint">鼠标/手指按住电键，或在输入框外按住<b>空格键</b>：短按为「·」，长按为「—」。加密后对方会同步听到你的每一下按键并实时解码；未加密时仅本地练习。</p>
+  </section>
+
+  <section class="card">
+    <h2>解码 / 编码工具</h2>
+    <textarea id="conv" rows="2" class="mono" placeholder="粘贴摩斯码（.- / -...）或文字"></textarea>
+    <div class="row" style="margin-top:8px"><button id="toMorse">文字 → 摩斯</button><button id="toText">摩斯 → 文字</button><button id="convPlay">▶ 播放</button></div>
+    <div class="preview mono" id="convOut" style="color:var(--ink);font-size:15px"></div>
+    <details style="margin-top:10px"><summary>摩斯码对照表（中文按 Unicode 编码，以 $ 包围）</summary><div class="ref mono" id="ref"></div></details>
+  </section>
+</div>
+</main>
+<div id="toast"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const MORSE = {A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+'0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.',
+'.':'.-.-.-',',':'--..--','?':'..--..',"'":'.----.','!':'-.-.--','/':'-..-.','(':'-.--.',')':'-.--.-','&':'.-...',':':'---...',';':'-.-.-.','=':'-...-','+':'.-.-.','-':'-....-','_':'..--.-','"':'.-..-.','$':'...-..-','@':'.--.-.'};
+const REV = Object.fromEntries(Object.entries(MORSE).map(([k,v])=>[v,k]));
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- 编码 / 解码 ---------- */
+function textToMorse(t){
+  return t.trim().split(/\s+/).filter(Boolean).map(w=>[...w].map(ch=>{
+    const u=ch.toUpperCase();
+    if(MORSE[u] && u!=='$') return MORSE[u];
+    const hex=ch.codePointAt(0).toString(16).toUpperCase();
+    return ['$',...hex,'$'].map(c=>MORSE[c]).join(' ');
+  }).join(' ')).join(' / ');
+}
+const unescapeUni = s => s.replace(/\$([0-9A-F]{1,6})\$/g,(m,h)=>{try{return String.fromCodePoint(parseInt(h,16))}catch(e){return m}});
+function normMorse(m){ return m.replace(/[·•]/g,'.').replace(/[−–—_]/g,'-').replace(/\|/g,' / ').replace(/\s*\/\s*/g,' / ').trim(); }
+function morseToText(m){
+  const raw=normMorse(m).split(/\s+/).filter(Boolean).map(t=>t==='/'?' ':(REV[t]??'�')).join('');
+  return unescapeUni(raw);
+}
+
+/* ---------- 声音 ---------- */
+let actx=null;
+function ac(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); return actx; }
+document.addEventListener('pointerdown',()=>ac(),{once:true});
+const unitMs = () => 1200 / +$('#wpm').value;
+const freq = () => +$('#freq').value;
+const vol = () => $('#sound').value==='1' ? +$('#vol').value : 0;
+const pitch = who => who==='peer' ? freq()*1.25 : freq();
+function lamp(who,on){ const el=$('#lamp-'+who); if(el) el.classList.toggle('on',on); }
+
+function playMorse(m, who='peer'){
+  const a=ac(), u=unitMs()/1000; let t=a.currentTime+0.06;
+  const o=a.createOscillator(), g=a.createGain(); o.frequency.value=pitch(who); g.gain.value=0; o.connect(g).connect(a.destination); o.start(t);
+  const v=vol(), marks=[];
+  for(const tok of normMorse(m).split(/\s+/)){
+    if(tok==='/'){ t+=4*u; continue; }
+    for(const s of tok){ if(s!=='.'&&s!=='-') continue; const d=s==='.'?u:3*u; g.gain.setTargetAtTime(v,t,0.004); g.gain.setTargetAtTime(0,t+d,0.004); marks.push([t,d]); t+=d+u; }
+    t+=2*u;
+  }
+  o.stop(t+0.2);
+  marks.forEach(([st,d])=>{ const off=(st-a.currentTime)*1000; setTimeout(()=>lamp(who,true),off); setTimeout(()=>lamp(who,false),off+d*1000); });
+}
+const tones={};
+function tone(who,on){
+  const a=ac(); let tn=tones[who];
+  if(!tn){ const o=a.createOscillator(), g=a.createGain(); g.gain.value=0; o.connect(g).connect(a.destination); o.start(); tn=tones[who]={o,g}; }
+  tn.o.frequency.setValueAtTime(pitch(who),a.currentTime);
+  tn.g.gain.setTargetAtTime(on?vol():0,a.currentTime,0.005);
+  lamp(who,on);
+}
+
+/* ---------- 按键节奏解码器（手键 / 远端 / 麦克风共用） ---------- */
+class KeyDecoder{
+  constructor(el,who,tag){ this.el=el; this.who=who; this.tag=tag; this.reset(); }
+  reset(){ this.clear(); this.dot=unitMs(); this.buf=''; this.raw=''; this.codes=[]; this.render(); }
+  clear(){ clearTimeout(this.t1); clearTimeout(this.t2); clearTimeout(this.t3); }
+  press(){ this.clear(); }
+  mark(dur){
+    this.clear();
+    const u=unitMs(); this.dot=Math.min(u*2.5,Math.max(u/2.5,this.dot));
+    const sym = dur < this.dot*2 ? '.' : '-';
+    this.dot = this.dot*0.75 + (sym==='.'?dur:dur/3)*0.25;
+    this.buf+=sym; this.render();
+    this.t1=setTimeout(()=>{ if(this.buf){ this.codes.push(this.buf); this.raw+=REV[this.buf]??'�'; this.buf=''; this.render(); } }, this.dot*2.5);
+    this.t2=setTimeout(()=>{ if(this.raw && !this.raw.endsWith(' ')){ this.raw+=' '; this.codes.push('/'); this.render(); } }, this.dot*6);
+    this.t3=setTimeout(()=>this.commit(), Math.max(2500,this.dot*16));
+  }
+  render(){ const html=esc(unescapeUni(this.raw))+(this.buf?`<span class="partial">${this.buf}</span>`:''); this.el.innerHTML = html || '<span class="ph">…</span>'; }
+  commit(){
+    const text=unescapeUni(this.raw).trim();
+    if(text) addMsg(this.who, this.codes.join(' ').replace(/[\s\/]+$/,''), text, this.tag);
+    this.raw=''; this.codes=[]; this.render();
+  }
+}
+const decMe=new KeyDecoder($('#liveMe'),'me','手键');
+const decPeer=new KeyDecoder($('#livePeer'),'peer','手键');
+const decMic=new KeyDecoder($('#liveMic'),'mic','麦克风收码');
+
+/* ---------- 界面辅助 ---------- */
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),2200); }
+const now = () => new Date().toLocaleTimeString('zh-CN',{hour12:false});
+function addMsg(who, morse, text, tag=''){
+  const log=$('#log'), d=document.createElement('div'); d.className='msg '+who;
+  const name={me:'我方',peer:'对方',mic:'麦克风',sys:''}[who];
+  if(who==='sys'){ d.innerHTML=esc(text)+(morse?`<div class="mono" style="color:var(--amber)">${esc(morse)}</div>`:''); }
+  else{
+    d.innerHTML=`<div class="meta"><span>${name} ${tag?'· '+esc(tag):''} · ${now()}</span><button>▶</button></div><div class="m mono">${esc(morse)}</div><div class="t">${esc(text)}</div>`;
+    d.querySelector('button').onclick=()=>playMorse(morse, who==='me'?'me':'peer');
+  }
+  log.appendChild(d); log.scrollTop=log.scrollHeight;
+}
+const sys = (t,m='') => addMsg('sys',m,t);
+function setNet(t,ok){ const p=$('#netStatus'); p.textContent=t; p.className='pill'+(ok?' ok':''); }
+function step(i,s){ $('#st'+i).className=s||''; }
+function updateLock(){
+  $('#lock').hidden=S.secure;
+  const p=$('#secStatus'); p.textContent=S.secure?'🔒 已加密':(S.role?'确认中…':'未加密'); p.className='pill'+(S.secure?' ok':(S.role?' warn':''));
+}
+
+/* ---------- 加密 ---------- */
+const te=new TextEncoder(), td=new TextDecoder();
+const hex = b => [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const unhex = h => new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)));
+const rand = n => hex(crypto.getRandomValues(new Uint8Array(n))).toUpperCase();
+async function pbkdf(pw,salt){
+  const base=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unhex(salt),iterations:200000,hash:'SHA-256'},base,256));
+}
+async function hmacB(key,msg){ const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC',k,te.encode(msg))); }
+const hm8 = async (key,msg) => hex(await hmacB(key,msg)).slice(0,8).toUpperCase();
+
+const S={};
+function resetSec(){
+  Object.assign(S,{secure:false,role:null,salt:null,n1:null,n2:null,master:null,key:null});
+  [1,2,3,4].forEach(i=>step(i,'')); $('#incoming').hidden=true; $('#fp').textContent='—'; updateLock();
+}
+async function finishHS(){
+  const kb=await hmacB(S.master,'K|'+S.salt+S.n1+S.n2);
+  S.key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['encrypt','decrypt']);
+  const fp=(await hm8(S.master,'F|'+S.n1+S.n2)).slice(0,6);
+  $('#fp').textContent=fp.slice(0,3)+'-'+fp.slice(3);
+  S.secure=true; step(4,'done'); updateLock();
+  sys('🔒 加密通道已建立，可以开始摩斯通讯。会话指纹 '+fp.slice(0,3)+'-'+fp.slice(3));
+  playMorse(textToMorse('OK'),'me');
+}
+async function startHS(){
+  if(!connected) return toast('请先建立连接');
+  const pw=$('#pw').value; if(pw.length<4) return toast('共同密码至少 4 位');
+  resetSec(); S.role='A'; S.salt=rand(16); S.n1=rand(4); updateLock();
+  step(1,'active');
+  S.master=await pbkdf(pw,S.salt);
+  Net.send({t:'hs1',salt:S.salt,n1:S.n1});
+  sys('已发出加密确认请求，挑战码 '+S.n1, textToMorse(S.n1));
+  step(1,'done'); step(2,'active');
+}
+function onHs1(o){
+  resetSec(); S.role='B'; S.salt=o.salt; S.n1=o.n1; updateLock();
+  $('#inCode').textContent=o.n1; $('#inMorse').textContent=textToMorse(o.n1); $('#incoming').hidden=false;
+  sys('收到对方的加密确认请求，挑战码 '+o.n1, textToMorse(o.n1));
+  playMorse(textToMorse(o.n1),'peer');
+  step(1,'done'); step(2,'active');
+}
+async function respond(){
+  const pw=$('#pw').value; if(pw.length<4) return toast('请先输入共同密码');
+  if(S.role!=='B') return;
+  $('#btnRespond').disabled=true;
+  S.master=await pbkdf(pw,S.salt);
+  const r=await hm8(S.master,'R|'+S.n1); S.n2=rand(4);
+  Net.send({t:'hs2',r,n2:S.n2});
+  $('#incoming').hidden=true; $('#btnRespond').disabled=false;
+  sys('已用密码回应 '+r+'，等待对方确认', textToMorse(r));
+  step(2,'done'); step(3,'active');
+}
+async function onHs2(o){
+  if(S.role!=='A'||!S.master) return;
+  sys('对方回应码 '+o.r, textToMorse(o.r)); playMorse(textToMorse(o.r),'peer');
+  const exp=await hm8(S.master,'R|'+S.n1);
+  if(o.r!==exp){ step(2,'fail'); Net.send({t:'hsfail',why:'回应码错误，双方密码不一致'}); sys('❌ 对方回应错误：双方密码不一致，已拒绝'); S.role=null; updateLock(); return; }
+  step(2,'done'); step(3,'done');
+  S.n2=o.n2; const r2=await hm8(S.master,'C|'+S.n2);
+  Net.send({t:'hs3',r2});
+  sys('✓ 回应校验通过，已向对方发送确认码 '+r2, textToMorse(r2));
+  await finishHS();
+}
+async function onHs3(o){
+  if(S.role!=='B'||!S.master) return;
+  const exp=await hm8(S.master,'C|'+S.n2);
+  if(o.r2!==exp){ step(3,'fail'); Net.send({t:'hsfail',why:'对方确认码错误，可能是冒充者'}); sys('❌ 对方的确认码不正确，可能是冒充者，已拒绝'); S.role=null; updateLock(); return; }
+  sys('✓ 对方已确认（确认码 '+o.r2+' 校验通过）', textToMorse(o.r2));
+  step(3,'done'); await finishHS();
+}
+async function seal(obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},S.key,te.encode(JSON.stringify(obj)));
+  return {t:'enc',iv:hex(iv),ct:hex(ct)};
+}
+let sq=Promise.resolve();
+function sendSecure(obj){ if(!S.secure||!connected) return false; sq=sq.then(async()=>Net.send(await seal(obj))).catch(console.error); return true; }
+
+/* ---------- 网络（经自己的 Cloudflare Worker 中转，内容端到端加密） ---------- */
+let lid=null, mode='p2p', connected=false, ws=null, bc=null, myId=null, peerId=null, calling=null, pingTimer=null, fails=0;
+const PFX='dianjian-';
+const Net={ send(o){
+  if(mode==='p2p'){ if(ws&&ws.readyState===1&&peerId) ws.send(JSON.stringify({to:peerId,d:o})); }
+  else if(bc) bc.postMessage(Object.assign({from:lid},o));
+}};
+const wire=(to,d)=>{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({to,d})); };
+function onConnected(id){ connected=true; peerId=id; setNet('已连接 '+id,true); resetSec(); sys('📶 已与电台 '+id+' 建立连接，请进行加密确认'); }
+function onDisconnected(){ if(!connected) return; connected=false; peerId=null; setNet(mode==='p2p'&&myId?'在线待命':'未连接'); resetSec(); sys('连接已断开'); }
+
+function startOnline(){
+  if(location.protocol==='file:'){ $('#myid').textContent='需部署'; sys('⚠ 直接双击打开文件无法联网，请部署到 Cloudflare 后用网址访问；或先用「本机双窗口测试」'); return; }
+  if(ws&&ws.readyState<2) return;
+  let saved=''; try{ saved=localStorage.getItem(PFX+'id')||''; }catch(e){}
+  setNet('上线中…');
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?id='+(myId||saved));
+  ws.onopen=()=>{ fails=0; clearInterval(pingTimer); pingTimer=setInterval(()=>{ if(ws.readyState===1) ws.send('{"t":"ping"}'); },25000); };
+  ws.onmessage=e=>{
+    let o; try{ o=JSON.parse(e.data); }catch(x){ return; }
+    if(o.t==='welcome'){ myId=o.id; $('#myid').textContent=o.id; try{ localStorage.setItem(PFX+'id',o.id); }catch(x){} if(!connected) setNet('在线待命'); return; }
+    if(o.t==='pong') return;
+    if(o.t==='offline'){
+      if(o.to===calling){ calling=null; setNet('在线待命'); toast('对方不在线或号码错误'); }
+      else if(o.to===peerId) onDisconnected();
+      return;
+    }
+    if(o.from) onWire(o.from,o.d);
+  };
+  ws.onclose=()=>{
+    clearInterval(pingTimer); fails++;
+    $('#myid').textContent='重连中';
+    setNet('掉线，重连中…');
+    if(fails===3) sys('⚠ 连不上中转服务器：请确认是按 Worker 方式部署（含 /ws 接口），并用自己的域名访问（workers.dev 在国内常被屏蔽）');
+    setTimeout(()=>{ if(mode==='p2p') startOnline(); }, Math.min(10000,1500*fails));
+  };
+}
+function onWire(from,d){
+  if(!d) return;
+  if(d.t==='call'){
+    if(connected&&peerId!==from){ wire(from,{t:'busy'}); return; }
+    onConnected(from); wire(from,{t:'accept'}); return;
+  }
+  if(d.t==='accept'){ if(calling===from){ calling=null; onConnected(from); } return; }
+  if(d.t==='busy'){ if(calling===from){ calling=null; setNet('在线待命'); toast('对方正在通话中'); } return; }
+  if(d.t==='bye'){ if(from===peerId) onDisconnected(); return; }
+  if(from===peerId) onRaw(d);
+}
+function call(c){
+  if(!myId||!ws||ws.readyState!==1) return toast('本机还未上线，请稍候');
+  if(c===myId) return toast('不能呼叫自己');
+  hang(); calling=c; setNet('呼叫 '+c+' 中…'); wire(c,{t:'call'});
+  setTimeout(()=>{ if(calling===c){ calling=null; setNet('在线待命'); toast('呼叫无应答'); } },8000);
+}
+function joinLocal(){
+  if(bc) bc.close();
+  lid='L'+rand(2); bc=new BroadcastChannel(PFX+$('#room').value.trim());
+  bc.onmessage=e=>{ const o=e.data; if(o.from===lid) return;
+    if(o.t==='hello'){ if(o.from!==peerId){ onConnected(o.from); Net.send({t:'hello'}); } return; }
+    if(o.t==='bye'){ if(o.from===peerId) onDisconnected(); return; }
+    if(o.from===peerId) onRaw(o);
+  };
+  setNet('房间 '+$('#room').value+' 等待中'); Net.send({t:'hello'});
+}
+function hang(){
+  if(connected) Net.send({t:'bye'});
+  if(mode==='local'&&bc){ bc.close(); bc=null; }
+  onDisconnected();
+}
+window.addEventListener('beforeunload',()=>{ if(connected) Net.send({t:'bye'}); });
+
+let rq=Promise.resolve();
+function onRaw(o){ rq=rq.then(()=>handle(o)).catch(console.error); }
+async function handle(o){
+  switch(o.t){
+    case 'hs1': return onHs1(o);
+    case 'hs2': return onHs2(o);
+    case 'hs3': return onHs3(o);
+    case 'hsfail': [2,3].forEach(i=>{ if($('#st'+i).className!=='done') step(i,'fail'); }); sys('❌ 对方拒绝：'+(o.why||'加密确认失败')); S.role=null; updateLock(); return;
+    case 'enc': {
+      if(!S.key) return;
+      let inner; try{ inner=JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unhex(o.iv)},S.key,unhex(o.ct)))); }
+      catch(e){ sys('⚠ 收到无法解密的数据（密钥不符或被篡改），已丢弃'); return; }
+      return onSecure(inner);
+    }
+  }
+}
+let peerKeyGuard=null;
+function onSecure(m){
+  if(m.t==='msg'){ addMsg('peer',m.m,morseToText(m.m),'收码'); playMorse(m.m,'peer'); }
+  else if(m.t==='kd'){ tone('peer',true); decPeer.press(); clearTimeout(peerKeyGuard); peerKeyGuard=setTimeout(()=>tone('peer',false),4000); }
+  else if(m.t==='ku'){ clearTimeout(peerKeyGuard); tone('peer',false); decPeer.mark(+m.dur||0); }
+}
+
+/* ---------- 发送文字 ---------- */
+function sendText(){
+  const t=$('#txt').value.trim(); if(!t) return;
+  const m=textToMorse(t);
+  if(!sendSecure({t:'msg',m})) return toast('请先完成加密确认');
+  addMsg('me',m,morseToText(m),'发码'); $('#txt').value=''; $('#preview').textContent='';
+}
+$('#txt').addEventListener('input',()=>{ $('#preview').textContent=textToMorse($('#txt').value); });
+$('#txt').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); sendText(); } });
+$('#btnSend').onclick=sendText;
+
+/* ---------- 电键 ---------- */
+let downAt=0, isDown=false;
+function keyDown(){ if(isDown) return; isDown=true; downAt=performance.now(); $('#key').classList.add('down'); tone('me',true); decMe.press(); sendSecure({t:'kd'}); }
+function keyUp(){ if(!isDown) return; isDown=false; const dur=performance.now()-downAt; $('#key').classList.remove('down'); tone('me',false); decMe.mark(dur); sendSecure({t:'ku',dur:Math.round(dur)}); }
+const K=$('#key');
+K.addEventListener('pointerdown',e=>{ e.preventDefault(); K.setPointerCapture(e.pointerId); keyDown(); });
+K.addEventListener('pointerup',keyUp); K.addEventListener('pointercancel',keyUp);
+K.addEventListener('contextmenu',e=>e.preventDefault());
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&!typing()){ e.preventDefault(); if(!e.repeat) keyDown(); } });
+document.addEventListener('keyup',e=>{ if(e.code==='Space'&&!typing()){ e.preventDefault(); keyUp(); } });
+window.addEventListener('blur',keyUp);
+
+/* ---------- 麦克风收码 ---------- */
+let mic=null;
+async function toggleMic(){
+  if(mic){ clearInterval(mic.timer); mic.stream.getTracks().forEach(t=>t.stop()); mic=null; $('#btnMic').textContent='🎙 开始收码'; lamp('mic',false); $('#micMeter').style.width='0'; decMic.commit(); return; }
+  let stream; try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); }
+  catch(e){ return toast('无法打开麦克风：'+e.name); }
+  const a=ac(), src=a.createMediaStreamSource(stream), an=a.createAnalyser();
+  an.fftSize=1024; an.smoothingTimeConstant=0; src.connect(an);
+  const data=new Float32Array(an.frequencyBinCount);
+  let on=false, since=performance.now(), noise=-90;
+  const timer=setInterval(()=>{
+    an.getFloatFrequencyData(data);
+    const bin=Math.round(freq()/(a.sampleRate/an.fftSize)); let p=-200;
+    for(let i=Math.max(0,bin-1);i<=bin+1;i++) p=Math.max(p,data[i]);
+    if(!on) noise=noise*0.97+p*0.03;
+    const thr=noise+(+$('#micsens').value);
+    const isOn = on ? p>thr-6 : p>thr;
+    $('#micMeter').style.width=Math.max(0,Math.min(100,(p-noise)*2.5))+'%';
+    if(isOn!==on){ const t=performance.now(), d=t-since; if(on){ if(d>15) decMic.mark(d); } else decMic.press(); on=isOn; since=t; lamp('mic',on); }
+  },8);
+  mic={stream,timer}; $('#btnMic').textContent='⏹ 停止收码';
+  toast('麦克风收码中：音调需与设置一致（'+freq()+' Hz）');
+}
+$('#btnMic').onclick=toggleMic;
+
+/* ---------- 其他绑定 ---------- */
+$('#wpm').oninput=e=>{ $('#wpmV').textContent=e.target.value; [decMe,decPeer,decMic].forEach(d=>d.dot=unitMs()); };
+$('#freq').oninput=e=>{ $('#freqV').textContent=e.target.value; };
+$('#btnHS').onclick=startHS; $('#btnRespond').onclick=respond;
+$('#btnReplay').onclick=()=>playMorse($('#inMorse').textContent,'peer');
+$('#pwEye').onclick=()=>{ const i=$('#pw'); i.type=i.type==='password'?'text':'password'; };
+$('#copyId').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#myid').textContent); toast('已复制号码'); }catch(e){ toast('复制失败，请手动记下'); } };
+$('#btnConnect').onclick=()=>{ const c=$('#peerCode').value.trim(); if(!/^\d{6}$/.test(c)) return toast('请输入 6 位号码'); call(c); };
+$('#btnJoin').onclick=joinLocal; $('#btnHang').onclick=hang;
+function setMode(m){ if(m===mode) return; hang(); mode=m; if(m==='p2p'){ startOnline(); setNet(myId?'在线待命':'上线中…'); } $('#tabP2P').classList.toggle('on',m==='p2p'); $('#tabLocal').classList.toggle('on',m==='local'); $('#paneP2P').hidden=m!=='p2p'; $('#paneLocal').hidden=m!=='local'; if(m==='local') setNet('未连接'); }
+$('#tabP2P').onclick=()=>setMode('p2p'); $('#tabLocal').onclick=()=>setMode('local');
+$('#toMorse').onclick=()=>{ $('#convOut').textContent=textToMorse($('#conv').value); };
+$('#toText').onclick=()=>{ $('#convOut').textContent=morseToText($('#conv').value); };
+$('#convPlay').onclick=()=>{ const v=$('#conv').value; playMorse(/^[\s.\-·•−–—_\/|]+$/.test(v)?v:textToMorse(v),'me'); };
+$('#ref').innerHTML=Object.entries(MORSE).map(([k,v])=>`<span><b>${esc(k)}</b>${v}</span>`).join('');
+
+if(!window.isSecureContext||!crypto.subtle) sys('⚠ 当前不是 HTTPS 环境，加密功能不可用，请部署到 HTTPS 网址（如 Cloudflare Pages）');
+resetSec(); startOnline();
+sys('欢迎使用电键。步骤：① 连接 → ② 加密确认 → ③ 摩斯通讯');
+}
+</script>
+</body>
+</html>
